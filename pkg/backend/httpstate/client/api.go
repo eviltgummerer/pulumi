@@ -621,8 +621,7 @@ const errorTypeAccountLocked apitype.ErrorType = "account_locked"
 // pulumiSupportURL is where a Pulumi Cloud user contacts support.
 const pulumiSupportURL = "https://www.pulumi.com/support/"
 
-// newAccountLockedError returns the error for a locked account at cloudURL. It links to Pulumi support only for
-// Pulumi Cloud: who supports a self-hosted installation is up to whoever runs it.
+// newAccountLockedError returns the error for a locked account at cloudURL, with a support link only for Pulumi Cloud.
 func newAccountLockedError(cloudURL, message string) backenderr.AccountLockedError {
 	err := backenderr.AccountLockedError{Message: message}
 	if strings.TrimSuffix(cloudURL, "/") == PulumiCloudURL {

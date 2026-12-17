@@ -462,6 +462,56 @@ func TestCall_AccountLocked(t *testing.T) {
 		assert.Contains(t, creds.Accounts, otherURL, "other backends stay logged in")
 	})
 
+	t.Run("a retry rejected as locked after a refresh removes the stored refreshed credentials", func(t *testing.T) {
+		storeAccounts(t, "stale-token")
+
+		unauthorized, err := json.Marshal(apitype.ErrorResponse{Code: 401, Message: "Unauthorized"})
+		require.NoError(t, err)
+		var calls, lockedCalls atomic.Int32
+		locked := lockedTransport(t, &lockedCalls)
+		rest := &defaultRESTClient{client: &defaultHTTPClient{
+			client: &http.Client{Transport: &errorTransport{
+				roundTripFunc: func(req *http.Request) (*http.Response, error) {
+					if calls.Add(1) == 1 {
+						return &http.Response{
+							StatusCode: 401, Status: "401 Unauthorized",
+							Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(unauthorized)),
+						}, nil
+					}
+					return locked.client.Transport.RoundTrip(req)
+				},
+			}},
+		}}
+
+		var refreshCalls atomic.Int32
+		tok := &refreshableAPIAccessToken{
+			accessToken:  "stale-token",
+			refreshToken: "rt",
+			refresh: func(context.Context, string) (string, time.Time, string, error) {
+				refreshCalls.Add(1)
+				return "fresh-token", time.Time{}, "rt", nil
+			},
+			writeback: func(at string, _ time.Time, rt string) error {
+				return workspace.StoreAccount(lockedURL, workspace.Account{
+					AccessToken: at, RefreshToken: rt, Username: "locked-user",
+				}, true)
+			},
+		}
+
+		err = rest.Call(t.Context(), sink, lockedURL, "GET", "/api/user", nil, nil, nil, tok, httpCallOptions{})
+
+		var lockedErr backenderr.AccountLockedError
+		require.ErrorAs(t, err, &lockedErr)
+		assert.Equal(t, int32(2), calls.Load())
+		assert.Equal(t, int32(1), refreshCalls.Load())
+
+		creds, err := workspace.GetStoredCredentials()
+		require.NoError(t, err)
+		assert.NotContains(t, creds.Accounts, lockedURL)
+		assert.Empty(t, creds.Current)
+		assert.Contains(t, creds.Accounts, otherURL, "other backends stay logged in")
+	})
+
 	t.Run("removes shared agent credentials that hold the rejected token", func(t *testing.T) {
 		ptesting.IsolateCredentials(t)
 		t.Setenv("PULUMI_TEST_ALLOW_AGENT_FALLBACK", "true")

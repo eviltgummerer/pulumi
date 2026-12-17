@@ -552,7 +552,8 @@ func validateStoredAccount(
 		// If the username has not yet been populated, fetch it now.
 		// Also, we do not store the expiration time of the backend access token if oidc token exchange is not used.
 		// So we need to check periodically if it is still valid.
-		// We do this every hour by fetching the account details again using the backend access token.
+		// We do this every hour by fetching the account details again using the backend access token,
+		// or on every call when the context asks for it with ContextWithAccountRevalidation.
 		fetchedUser, fetchedOrgs, fetchedTokenInfo, err := getAccountDetails(
 			ctx, cloudURL, insecure, account.AccessToken, account.RefreshToken,
 			func(at string, expiresAt time.Time, rt string) error {
